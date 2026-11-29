@@ -105,27 +105,7 @@ namespace Driver_Manager_Web.Controllers
                 await conn.OpenAsync(ct);
 
                 var rows = new List<ViolationRow>();
-
-                // 1. Biên bản vi phạm nhập thủ công (giờ địa phương)
-                const string sqlManual = """
-                    SELECT d.driver_id, TRIM(d.violation), COUNT(*), COALESCE(SUM(d.points_deducted), 0)
-                    FROM demeritpoints d
-                    WHERE d.deleted_utc IS NULL AND d.violated_at >= @from AND d.violated_at < @to
-                    GROUP BY d.driver_id, TRIM(d.violation)
-                    """;
-                await using (var cmd = new MySqlCommand(sqlManual, conn))
-                {
-                    cmd.Parameters.AddWithValue("@from", from);
-                    cmd.Parameters.AddWithValue("@to", to);
-                    await using var reader = await cmd.ExecuteReaderAsync(ct);
-                    while (await reader.ReadAsync(ct))
-                    {
-                        var points = Convert.ToInt32(reader.GetValue(3));
-                        if (points <= 0) continue;
-                        rows.Add(new(reader.GetString(0), reader.GetString(1), "manual",
-                            Convert.ToInt32(reader.GetValue(2)), points));
-                    }
-                }
+               
 
                 // 2. Sự kiện AI đã được admin duyệt (captured_utc lưu UTC nên lùi 7 giờ)
                 const string sqlAi = """
