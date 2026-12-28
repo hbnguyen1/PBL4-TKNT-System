@@ -87,6 +87,32 @@ public sealed class AiStreamController : ControllerBase
         }
     }
 
+    [HttpPost("vehicles/{plate}/calibrate")]
+    public async Task<IActionResult> Calibrate(string plate, CancellationToken ct)
+    {
+        try
+        {
+            var s = await ReadStatus(ct);
+            if (string.IsNullOrWhiteSpace(s.DriverId) || string.IsNullOrWhiteSpace(s.SessionId) ||
+                !await IsAssigned(plate, s.DriverId, ct))
+                return Conflict(new { message = "Chưa có phiên AI đang chạy cho xe này" });
+
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            timeout.CancelAfter(TimeSpan.FromSeconds(3));
+            using var req = new HttpRequestMessage(HttpMethod.Post,
+                "calibrate?session_id=" + Uri.EscapeDataString(s.SessionId));
+            AddKey(req);
+            using var resp = await Client().SendAsync(req, timeout.Token);
+            if (resp.StatusCode == HttpStatusCode.Conflict)
+                return Conflict(new { message = "Phiên AI đã thay đổi, vui lòng thử lại" });
+            resp.EnsureSuccessStatusCode();
+            return Ok(new { requested = true });
+        }
+        catch (HttpRequestException) { return StatusCode(503, new { message = "Python StreamHub chưa kết nối" }); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { return new EmptyResult(); }
+        catch (OperationCanceledException) { return StatusCode(503, new { message = "StreamHub phản hồi quá chậm" }); }
+    }
+
     [HttpGet("vehicles/{plate}/stream")]
     public async Task Stream(string plate, [FromQuery] string sessionId, CancellationToken ct)
     {
@@ -117,10 +143,10 @@ public sealed class AiStreamController : ControllerBase
                 while (!ct.IsCancellationRequested)
                 {
                     using var idle = CancellationTokenSource.CreateLinkedTokenSource(ct);
-                    idle.CancelAfter(TimeSpan.FromSeconds(10));
+                    idle.CancelAfter(TimeSpan.FromSeconds(12));
                     var count = await body.ReadAsync(buffer.AsMemory(), idle.Token);
                     if (count == 0) break;
-                    if (Stopwatch.GetElapsedTime(lastAssignmentCheck) >= TimeSpan.FromSeconds(2))
+                    if (Stopwatch.GetElapsedTime(lastAssignmentCheck) >= TimeSpan.FromSeconds(8))
                     {
                         if (!await IsAssigned(plate, s.DriverId, idle.Token)) break;
                         lastAssignmentCheck = Stopwatch.GetTimestamp();

@@ -3,9 +3,9 @@
 // 1. CẤU HÌNH API VÀ BIẾN
 // ======================================
 
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
-const DEFAULT_AVATAR = "/assets/imgs/default-avatar.png";
+const DEFAULT_AVATAR = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160' viewBox='0 0 160 160'%3E%3Crect width='160' height='160' fill='%23e2e8f0'/%3E%3Ccircle cx='80' cy='57' r='26' fill='%2394a3b8'/%3E%3Cellipse cx='80' cy='143' rx='53' ry='43' fill='%2394a3b8'/%3E%3C/svg%3E";
 
 const driverId = new URLSearchParams(
     window.location.search
@@ -76,7 +76,10 @@ async function api(path, options = {}) {
     let response;
 
     try {
-        response = await fetch(API_BASE + path, options);
+        response = await fetch(API_BASE + path, {
+            credentials: "same-origin",
+            ...options
+        });
     } catch (error) {
         throw new Error(
             "Không kết nối được backend tại " +

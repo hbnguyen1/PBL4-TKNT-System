@@ -3,7 +3,7 @@
  // 1. CẤU HÌNH API
  // ======================================
 
-const API_URL = "http://localhost:5005/api/drivers";
+const API_URL = "/api/drivers";
 
 const searchInput = document.getElementById("searchDriver");
 const licenseFilter = document.getElementById("filterLicense");
@@ -60,6 +60,7 @@ async function loadDrivers() {
 
         const response = await fetch(API_URL, {
             method: "GET",
+            credentials: "same-origin",
             headers: {
                 "Accept": "application/json"
             }

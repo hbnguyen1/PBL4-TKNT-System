@@ -8,6 +8,7 @@ using System.Text.Json;
 namespace Driver_Manager_Web.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/drivers")]
 public class DriversController : ControllerBase
 {

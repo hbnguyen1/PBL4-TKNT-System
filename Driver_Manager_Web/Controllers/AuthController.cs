@@ -15,6 +15,7 @@ public class AuthController : ControllerBase
     private readonly Database _db = new();
 
     public record LoginRequest(string Username, string Password);
+    public record ChangePasswordRequest(string CurrentPassword, string NewPassword, string? ConfirmPassword);
 
     [HttpPost("login")]
     [AllowAnonymous]
@@ -62,8 +63,10 @@ public class AuthController : ControllerBase
         if (!valid)
             return Unauthorized(new { message = "Sai tài khoản hoặc mật khẩu." });
 
-        // Tài khoản không thuộc drivers được tạm coi là Admin.
-        // Cần thay bằng role thực tế trước khi cấp quyền quản trị.
+        // Không cho phép tài khoản mã TX-* chưa có hồ sơ drivers trở thành Admin.
+        if (!isDriver && id.StartsWith("TX-", StringComparison.OrdinalIgnoreCase))
+            return Unauthorized(new { message = "Tài khoản tài xế chưa có hồ sơ hợp lệ." });
+
         string role = isDriver ? "Driver" : "Admin";
 
         var claims = new List<Claim>
@@ -120,5 +123,67 @@ public class AuthController : ControllerBase
         );
 
         return Ok(new { message = "Đăng xuất thành công." });
+    }
+
+    [HttpPost("change-password")]
+    [Authorize]
+    public async Task<IActionResult> ChangePassword(ChangePasswordRequest request)
+    {
+        string? accountId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrWhiteSpace(accountId))
+            return Unauthorized(new { message = "Phiên đăng nhập không hợp lệ." });
+
+        if (string.IsNullOrEmpty(request.CurrentPassword) ||
+            string.IsNullOrEmpty(request.NewPassword))
+            return BadRequest(new { message = "Vui lòng nhập đầy đủ thông tin." });
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword) ||
+            request.NewPassword.Length < 8 ||
+            System.Text.Encoding.UTF8.GetByteCount(request.NewPassword) > 72)
+            return BadRequest(new { message = "Mật khẩu mới phải có ít nhất 8 ký tự và tối đa 72 byte UTF-8." });
+
+        if (request.ConfirmPassword != null && request.NewPassword != request.ConfirmPassword)
+            return BadRequest(new { message = "Mật khẩu xác nhận không khớp." });
+
+        if (request.CurrentPassword == request.NewPassword)
+            return BadRequest(new { message = "Mật khẩu mới phải khác mật khẩu hiện tại." });
+
+        await using var conn = _db.GetConnection();
+        await conn.OpenAsync();
+
+        const string selectSql = "SELECT password_hash FROM accounts WHERE id = @id LIMIT 1";
+        await using var selectCmd = new MySqlCommand(selectSql, conn);
+        selectCmd.Parameters.AddWithValue("@id", accountId);
+
+        object? hashObj = await selectCmd.ExecuteScalarAsync();
+        if (hashObj == null || hashObj == DBNull.Value)
+            return NotFound(new { message = "Không tìm thấy tài khoản." });
+
+        string currentHash = hashObj.ToString() ?? "";
+        bool valid;
+        try
+        {
+            valid = BCrypt.Net.BCrypt.Verify(request.CurrentPassword, currentHash);
+        }
+        catch
+        {
+            valid = false;
+        }
+
+        if (!valid)
+            return BadRequest(new { message = "Mật khẩu hiện tại không đúng." });
+
+        string newHash = BCrypt.Net.BCrypt.HashPassword(request.NewPassword);
+        const string updateSql = "UPDATE accounts SET password_hash = @hash WHERE id = @id";
+        await using var updateCmd = new MySqlCommand(updateSql, conn);
+        updateCmd.Parameters.AddWithValue("@hash", newHash);
+        updateCmd.Parameters.AddWithValue("@id", accountId);
+        await updateCmd.ExecuteNonQueryAsync();
+
+        await HttpContext.SignOutAsync(
+            CookieAuthenticationDefaults.AuthenticationScheme
+        );
+
+        return Ok(new { message = "Đổi mật khẩu thành công!" });
     }
 }

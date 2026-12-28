@@ -22,7 +22,7 @@ public sealed class AiDrivingEventsController : ControllerBase
         var admin = User.IsInRole("Admin");
         var owner = admin ? driverId?.Trim() : User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (!admin && string.IsNullOrWhiteSpace(owner)) return Forbid();
-        if (type is not (null or "phone_use" or "drowsy" or "violations") || month is < 1 or > 12 || year is < 1 or > 9999 ||
+        if (type is not (null or "phone_use" or "drowsy" or "distracted" or "violations") || month is < 1 or > 12 || year is < 1 or > 9999 ||
             search?.Length > 100 || (admin && string.IsNullOrWhiteSpace(owner) && type is null))
             return BadRequest();
 
@@ -31,14 +31,19 @@ public sealed class AiDrivingEventsController : ControllerBase
         var canDelete = ViolationPeriod.CanDeleteSql("e.driver_id", "DATE_ADD(e.captured_utc, INTERVAL 7 HOUR)");
         var sql = $"""
             SELECT e.id, e.vehicle_plate, e.captured_utc, e.event_id, e.driver_id,
-                   d.full_name, e.event_type, e.review_status, e.points_deducted,
+                   d.full_name, e.event_type, e.review_status,
+                   CASE e.event_type
+                       WHEN 'phone_use' THEN 3
+                       WHEN 'drowsy' THEN 1
+                       ELSE CASE WHEN e.points_deducted > 0 THEN e.points_deducted ELSE 1 END
+                   END,
                    CASE WHEN e.review_status = 'approved' THEN e.points_deducted ELSE 0 END,
-                   (@admin = 1 AND e.event_type IN ('phone_use', 'drowsy') AND {canDelete})
+                   (@admin = 1 AND e.event_type IN ('phone_use', 'drowsy', 'distracted') AND {canDelete})
             FROM ai_driving_events e
             LEFT JOIN drivers d ON d.id = e.driver_id
             WHERE e.deleted_utc IS NULL AND (@driver IS NULL OR e.driver_id = @driver) AND e.id < @before
               AND (@type IS NULL OR e.event_type = @type
-                   OR (@type = 'violations' AND e.event_type IN ('phone_use', 'drowsy')))
+                   OR (@type = 'violations' AND e.event_type IN ('phone_use', 'drowsy', 'distracted')))
               AND (@search IS NULL OR LOCATE(@search, e.driver_id) > 0 OR LOCATE(@search, d.full_name) > 0)
               AND (@month IS NULL OR MONTH(DATE_ADD(e.captured_utc, INTERVAL 7 HOUR)) = @month)
               AND (@year IS NULL OR YEAR(DATE_ADD(e.captured_utc, INTERVAL 7 HOUR)) = @year)
@@ -73,6 +78,8 @@ public sealed class AiDrivingEventsController : ControllerBase
     {
         if (request.Status is not ("approved" or "rejected"))
             return BadRequest();
+        if (request.Status == "approved" && request.Points is < 1 or > 10)
+            return BadRequest(new { message = "Điểm trừ phải từ 1 đến 10." });
         var reviewer = User.FindFirstValue(ClaimTypes.NameIdentifier);
         if (string.IsNullOrWhiteSpace(reviewer)) return Forbid();
 
@@ -87,21 +94,32 @@ public sealed class AiDrivingEventsController : ControllerBase
             await ViolationPeriod.IsPaid(conn, tx, record.DriverId, record.OccurredLocal, ct))
             return Conflict(new { message = ViolationPeriod.ApprovalLockedMessage });
 
+        var points = request.Status == "approved"
+            ? record.EventType switch
+            {
+                "phone_use" => request.Points ?? 3,
+                "drowsy" => request.Points ?? 1,
+                "distracted" => request.Points ?? 1,
+                _ => 0
+            }
+            : 0;
+
         const string sql = """
             UPDATE ai_driving_events
-            SET review_status = @status, reviewed_utc = UTC_TIMESTAMP(6), reviewed_by = @reviewer
+            SET review_status = @status, points_deducted = @points, reviewed_utc = UTC_TIMESTAMP(6), reviewed_by = @reviewer
             WHERE id = @id AND review_status = 'pending' AND deleted_utc IS NULL
             """;
         await using var cmd = new MySqlCommand(sql, conn, tx);
         cmd.Parameters.AddWithValue("@id", id);
         cmd.Parameters.AddWithValue("@status", request.Status);
+        cmd.Parameters.AddWithValue("@points", points);
         cmd.Parameters.AddWithValue("@reviewer", reviewer);
         if (await cmd.ExecuteNonQueryAsync(ct) != 1) return Conflict();
         await tx.CommitAsync(ct);
-        return NoContent();
+        return Ok(new { status = request.Status, pointsDeducted = points });
     }
 
-    public sealed record ReviewRequest(string? Status);
+    public sealed record ReviewRequest(string? Status, int? Points = null);
 
     [Authorize(Roles = "Admin")]
     [HttpDelete("{id:long}")]
@@ -162,7 +180,7 @@ public sealed class AiDrivingEventsController : ControllerBase
     {
         const string ownerSql = """
             SELECT driver_id FROM ai_driving_events
-            WHERE id = @id AND event_type IN ('phone_use', 'drowsy')
+            WHERE id = @id AND event_type IN ('phone_use', 'drowsy', 'distracted')
             """;
         await using var query = new MySqlCommand(ownerSql, connection, tx);
         query.Parameters.AddWithValue("@id", id);
@@ -171,16 +189,18 @@ public sealed class AiDrivingEventsController : ControllerBase
             return null;
 
         query.CommandText = """
-            SELECT DATE_ADD(captured_utc, INTERVAL 7 HOUR), review_status, deleted_utc
+            SELECT DATE_ADD(captured_utc, INTERVAL 7 HOUR), event_type, review_status, deleted_utc
             FROM ai_driving_events WHERE id = @id
             """;
         await using var reader = await query.ExecuteReaderAsync(ct);
         if (!await reader.ReadAsync(ct)) return null;
-        return new LockedEvent(driverId, reader.GetDateTime(0), reader.IsDBNull(1) ? null : reader.GetString(1),
-            !reader.IsDBNull(2));
+        return new LockedEvent(driverId, reader.GetDateTime(0),
+            reader.IsDBNull(1) ? null : reader.GetString(1),
+            reader.IsDBNull(2) ? null : reader.GetString(2),
+            !reader.IsDBNull(3));
     }
 
-    private sealed record LockedEvent(string DriverId, DateTime OccurredLocal, string? Status, bool Deleted);
+    private sealed record LockedEvent(string DriverId, DateTime OccurredLocal, string? EventType, string? Status, bool Deleted);
 
     private sealed record DrivingEvent(long Id, string VehiclePlate, DateTime CapturedAt,
         string EventId, string DriverId, string? DriverName, string? EventType, string? ReviewStatus,

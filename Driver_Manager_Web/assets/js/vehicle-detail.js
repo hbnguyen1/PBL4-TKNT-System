@@ -3,7 +3,7 @@
 // 1. CẤU HÌNH API
 // ======================================
 
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
 const plate = new URLSearchParams(
   window.location.search
@@ -34,7 +34,10 @@ function showMessage(text, isError = false) {
 // ======================================
 
 async function apiRequest(path, options = {}) {
-  const response = await fetch(API_BASE + path, options);
+  const response = await fetch(API_BASE + path, {
+    credentials: "same-origin",
+    ...options
+  });
 
   const data = await response.json().catch(() => null);
 
@@ -319,6 +322,7 @@ deleteBtn.addEventListener("click", async () => {
 // ======================================
 const camera = document.getElementById("esp32-camera");
 const camStatus = document.getElementById("cam-status");
+const calibrateBtn = document.getElementById("btn-calibrate");
 let cameraController = null;
 let cameraLoopRunning = false;
 let cameraPageActive = true;
@@ -335,6 +339,23 @@ function clearStream() {
   camera.removeAttribute("src");
   if (currentImageUrl) URL.revokeObjectURL(currentImageUrl);
   currentImageUrl = null;
+}
+
+if (calibrateBtn) {
+  calibrateBtn.addEventListener("click", async () => {
+    if (!plate) return;
+    calibrateBtn.disabled = true;
+    try {
+      await apiRequest(`/api/ai-stream/vehicles/${encodeURIComponent(plate)}/calibrate`, {
+        method: "POST"
+      });
+      showMessage("Đã gửi yêu cầu hiệu chuẩn. Tài xế giữ nhìn thẳng ~1 giây để tự chốt góc chuẩn.");
+    } catch (error) {
+      showMessage("Không thể hiệu chuẩn từ xa: " + error.message, true);
+    } finally {
+      calibrateBtn.disabled = false;
+    }
+  });
 }
 
 // StreamHub sends a Content-Length for each JPEG. Read complete parts so an
@@ -388,18 +409,23 @@ async function watchCamera() {
       const controller = new AbortController();
       cameraController = controller;
       const options = { cache: "no-store", credentials: "same-origin", signal: controller.signal };
-      let timeout = setTimeout(() => controller.abort(), 4000);
+      let timeout = setTimeout(() => controller.abort(), 6000);
       let waiting;
-      let retryDelay = 1000;
+      let blanking;
+      let retryDelay = 700;
       const frameTimes = [];
       function watchForFrame() {
         clearTimeout(timeout);
         clearTimeout(waiting);
+        clearTimeout(blanking);
         waiting = setTimeout(() => {
-          clearStream();
           setCameraStatus("ĐANG CHỜ HÌNH");
         }, 2500);
-        timeout = setTimeout(() => controller.abort(), 9000);
+        blanking = setTimeout(() => {
+          clearStream();
+          setCameraStatus("ĐANG CHỜ HÌNH");
+        }, 5000);
+        timeout = setTimeout(() => controller.abort(), 11000);
       }
       try {
         const response = await fetch(`${vehicleUrl}/status`, options);
@@ -408,9 +434,10 @@ async function watchCamera() {
           return;
         }
         const data = response.ok ? await response.json() : null;
+        if (calibrateBtn) calibrateBtn.hidden = !data?.active;
         if (!data?.ready || !data.sessionId) {
           setCameraStatus("ĐANG CHỜ HÌNH");
-          retryDelay = 3000;
+          retryDelay = 1200;
         } else {
           const stream = await fetch(`${vehicleUrl}/stream?sessionId=${encodeURIComponent(data.sessionId)}`, options);
           const boundary = /boundary="?([^";\s]+)/i.exec(stream.headers.get("Content-Type") || "")?.[1];
@@ -436,10 +463,12 @@ async function watchCamera() {
           setCameraStatus("ĐANG KẾT NỐI LẠI");
         }
       } catch {
+        if (calibrateBtn) calibrateBtn.hidden = true;
         setCameraStatus("ĐANG KẾT NỐI LẠI");
       } finally {
         clearTimeout(timeout);
         clearTimeout(waiting);
+        clearTimeout(blanking);
         controller.abort();
         cameraController = null;
         clearStream();

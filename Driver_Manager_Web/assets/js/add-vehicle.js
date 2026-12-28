@@ -1,5 +1,5 @@
 
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
 const form = document.getElementById("form-add-vehicle");
 const submitBtn = document.getElementById("btn-submit");
@@ -58,6 +58,7 @@ form.addEventListener("submit", async (event) => {
     // Gọi API thêm phương tiện
     const response = await fetch(`${API_BASE}/api/vehicles`, {
       method: "POST",
+      credentials: "same-origin",
       headers: {
         "Content-Type": "application/json",
         "Accept": "application/json"

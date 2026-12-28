@@ -4,7 +4,7 @@
 // ======================================
 
 // Backend ASP.NET Core chạy cổng 5005
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
 const VEHICLES_API = `${API_BASE}/api/vehicles`;
 
@@ -58,6 +58,7 @@ async function loadVehicles() {
   try {
     const response = await fetch(VEHICLES_API, {
       method: "GET",
+      credentials: "same-origin",
       headers: {
         "Accept": "application/json"
       }
@@ -83,7 +84,7 @@ async function loadVehicles() {
     console.error("Lỗi tải phương tiện:", error);
 
     showTableMessage(
-      "Không thể tải danh sách xe. Kiểm tra backend ở cổng 5005 và cấu hình CORS.",
+      "Không thể tải danh sách xe. Kiểm tra kết nối backend và phiên đăng nhập.",
       true
     );
   }

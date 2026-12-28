@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 using Driver_Manager_Web.Models;
@@ -5,6 +6,7 @@ using Driver_Manager_Web.Models;
 namespace Driver_Manager_Web.Controllers;
 
 [ApiController]
+[Authorize(Roles = "Admin")]
 [Route("api/accounts")]
 public class AccountController : ControllerBase
 {

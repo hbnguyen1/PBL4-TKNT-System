@@ -51,7 +51,7 @@ public sealed class AiDriverValidationController : ControllerBase
     {
         if (!HasServiceKey()) return Unauthorized();
         if (eventId == Guid.Empty || sessionId == Guid.Empty || capturedAt == default ||
-            eventType is not (null or "phone_use" or "drowsy") ||
+            eventType is not (null or "phone_use" or "drowsy" or "distracted") ||
             !Regex.IsMatch(driverId, @"\ATX-?\d{1,12}\z", RegexOptions.CultureInvariant) ||
             string.IsNullOrWhiteSpace(vehiclePlate) || vehiclePlate.Length > 32 ||
             image.Length is < 4 or > 1_000_000)
@@ -69,12 +69,19 @@ public sealed class AiDriverValidationController : ControllerBase
         if (jpeg[0] != 0xff || jpeg[1] != 0xd8 || jpeg[^2] != 0xff || jpeg[^1] != 0xd9)
             return BadRequest();
 
+        var defaultPoints = eventType switch
+        {
+            "phone_use" => 3,
+            "drowsy" => 1,
+            _ => 0
+        };
+
         await using var conn = _database.GetConnection();
         await conn.OpenAsync(ct);
         const string sql = """
             INSERT INTO ai_driving_events
-                (event_id, driver_id, vehicle_plate, session_id, captured_utc, evidence_jpeg, event_type, review_status)
-            SELECT @event, @driver, @plate, @session, @captured, @jpeg, @type, 'pending'
+                (event_id, driver_id, vehicle_plate, session_id, captured_utc, evidence_jpeg, event_type, review_status, points_deducted)
+            SELECT @event, @driver, @plate, @session, @captured, @jpeg, @type, 'pending', @points
             WHERE @verifiedSession = 1 OR EXISTS (
                 SELECT 1 FROM vehicles
                 WHERE license_plate = @plate AND driver_id = @driver
@@ -90,6 +97,7 @@ public sealed class AiDriverValidationController : ControllerBase
         cmd.Parameters.AddWithValue("@captured", capturedAt.UtcDateTime);
         cmd.Parameters.AddWithValue("@jpeg", jpeg);
         cmd.Parameters.AddWithValue("@type", eventType);
+        cmd.Parameters.AddWithValue("@points", defaultPoints);
         await cmd.ExecuteNonQueryAsync(ct);
 
         cmd.CommandText = """

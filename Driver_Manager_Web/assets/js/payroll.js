@@ -157,7 +157,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 data-bonus="${shiftBonus}">
                 <td class="data-table__td">
                     <a
-                        href="/driver-detail.html?id=${encodeURIComponent(driverId)}"
+                        href="/admin/driver-detail.html?id=${encodeURIComponent(driverId)}"
                         class="payroll-table__driver-link">
                         ${escapeHtml(driverName)}
                     </a>

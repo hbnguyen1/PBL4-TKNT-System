@@ -1,4 +1,4 @@
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
 const form = document.getElementById("addDriverForm");
 const saveButton = document.getElementById("saveButton");
@@ -66,7 +66,9 @@ avatarInput.addEventListener("change", function () {
 
 async function generateDriverId() {
     try {
-        const response = await fetch("http://localhost:5005/api/drivers");
+        const response = await fetch(`${API_BASE}/api/drivers`, {
+            credentials: "same-origin"
+        });
 
         if (!response.ok) {
             throw new Error("Không tải được danh sách tài xế");
@@ -162,6 +164,7 @@ form.addEventListener("submit", async function (event) {
         // 8. Gửi dữ liệu đến backend
         const response = await fetch(`${API_BASE}/api/drivers`, {
             method: "POST",
+            credentials: "same-origin",
             headers: {
                 "Accept": "application/json"
             },
@@ -244,7 +247,8 @@ document.addEventListener("DOMContentLoaded", function () {
                 console.log("Đang kiểm tra username:", username);
 
                 const response = await fetch(
-                    `http://localhost:5005/api/accounts/check-username?username=${encodeURIComponent(username)}`
+                    `${API_BASE}/api/accounts/check-username?username=${encodeURIComponent(username)}`,
+                    { credentials: "same-origin" }
                 );
 
                 if (!response.ok) {

@@ -25,7 +25,7 @@ internal static class PayrollDeductions
               AND d.violated_at >= {{MonthStart}} AND d.violated_at < {{NextMonth}}
         ), 0) + COALESCE((
             SELECT SUM(e.points_deducted) FROM ai_driving_events e
-            WHERE e.driver_id = s.driver_id AND e.event_type IN ('phone_use', 'drowsy')
+            WHERE e.driver_id = s.driver_id AND e.event_type IN ('phone_use', 'drowsy', 'distracted')
               AND e.review_status = 'approved' AND e.deleted_utc IS NULL
               AND e.captured_utc >= DATE_SUB({{MonthStart}}, INTERVAL 7 HOUR)
               AND e.captured_utc < DATE_SUB({{NextMonth}}, INTERVAL 7 HOUR)

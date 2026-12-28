@@ -32,7 +32,7 @@
 
         // Chưa đăng nhập
         if (response.status === 401) {
-          window.top.location.replace("/login.html");
+          window.top.location.replace("/login/Login.html");
           return;
         }
 
@@ -44,7 +44,7 @@
 
         // Không phải Admin
         if (data.role !== "Admin") {
-          window.top.location.replace("/driver.html");
+          window.top.location.replace("/driver/index.html");
           return;
         }
 
@@ -160,7 +160,7 @@
           // Phiên đăng nhập hết hạn
           if (response.status === 401) {
 
-            window.top.location.replace("/login.html");
+            window.top.location.replace("/login/Login.html");
             return;
           }
 
@@ -185,7 +185,7 @@
 
           // QUAN TRỌNG:
           // Thoát toàn bộ iframe và chuyển về Login
-          window.top.location.replace("/login.html");
+          window.top.location.replace("/login/Login.html");
 
         } catch (error) {
 

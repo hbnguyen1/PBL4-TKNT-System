@@ -10,7 +10,7 @@ async function logout() {
             throw new Error("Đăng xuất thất bại");
         }
 
-        window.location.replace("/login.html");
+        window.location.replace("/login/Login.html");
     } catch (error) {
         alert(error.message);
     }
@@ -67,7 +67,7 @@ async function changePassword(e) {
 
         if (response.ok) {
             alert("Đổi mật khẩu thành công!");
-            window.location.replace("/login.html");
+            window.location.replace("/login/Login.html");
         }
 
     } catch (error) {

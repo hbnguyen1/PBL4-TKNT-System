@@ -65,7 +65,7 @@ CREATE TABLE `ai_driving_events` (
   `reviewed_by` varchar(20) DEFAULT NULL,
   `deleted_utc` datetime(6) DEFAULT NULL,
   `deleted_by` varchar(20) DEFAULT NULL,
-  `points_deducted` tinyint(3) UNSIGNED GENERATED ALWAYS AS (case `event_type` when 'phone_use' then 3 when 'drowsy' then 1 else 0 end) STORED
+  `points_deducted` tinyint(3) UNSIGNED NOT NULL DEFAULT 0
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
 --
@@ -393,6 +393,10 @@ ALTER TABLE `salarystructures`
 --
 ALTER TABLE `vehicles`
   ADD CONSTRAINT `FK_Vehicles_Drivers` FOREIGN KEY (`driver_id`) REFERENCES `drivers` (`id`) ON DELETE SET NULL ON UPDATE CASCADE;
+
+UPDATE `ai_driving_events`
+SET `points_deducted` = CASE `event_type` WHEN 'phone_use' THEN 3 WHEN 'drowsy' THEN 1 ELSE 0 END
+WHERE `event_type` IN ('phone_use', 'drowsy') AND `points_deducted` = 0;
 COMMIT;
 
 /*!40101 SET CHARACTER_SET_CLIENT=@OLD_CHARACTER_SET_CLIENT */;

@@ -6,13 +6,13 @@
   <title>Kiểm duyệt vi phạm - DriverWebDb</title>
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="/assets/base.css">
-  <link rel="stylesheet" href="/assets/pages/demerits.css?v=violation-history">
+  <link rel="stylesheet" href="/assets/pages/demerits.css?v=distracted-points">
 </head>
 <body class="demerits-page">
   <div class="page-header">
     <div>
       <h1 class="page-header__title">Kiểm Duyệt Vi Phạm Kỷ Luật &amp; Bằng Chứng IoT</h1>
-      <p class="page-header__subtitle">Sử dụng điện thoại trừ 3 điểm, buồn ngủ trừ 1 điểm. Mỗi điểm tương ứng 100.000 đồng. Chỉ xóa được biên bản của tháng hiện tại khi lương chưa chốt.</p>
+      <p class="page-header__subtitle">Sử dụng điện thoại trừ 3 điểm, buồn ngủ trừ 1 điểm, mất tập trung tùy chọn 1–5 điểm theo mức độ nguy hiểm. Mỗi điểm tương ứng 100.000 đồng. Chỉ xóa được biên bản của tháng hiện tại khi lương chưa chốt.</p>
     </div>
   </div>
 
@@ -22,6 +22,12 @@
       <input name="search" type="search" maxlength="100" aria-label="Tìm tài xế"
         placeholder="Tìm tên hoặc mã TX..." class="form-control">
     </div>
+    <select name="type" class="form-control" aria-label="Loại vi phạm">
+      <option value="">Tất cả vi phạm</option>
+      <option value="phone_use">Sử dụng điện thoại</option>
+      <option value="drowsy">Buồn ngủ</option>
+      <option value="distracted">Mất tập trung</option>
+    </select>
     <select name="month" class="form-control" aria-label="Tháng">
       <option value="">Tất cả tháng</option>
     </select>
@@ -52,6 +58,6 @@
     </div>
   </div>
   <script src="/assets/js/violation-deletion-sync.js?v=violation-sync"></script>
-  <script src="/assets/js/demerits.js?v=violation-sync"></script>
+  <script src="/assets/js/demerits.js?v=distracted-points"></script>
 </body>
 </html>

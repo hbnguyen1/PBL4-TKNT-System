@@ -2,17 +2,20 @@
   "profiles": {
     "http": {
       "commandName": "Project",
+      "launchBrowser": true,
       "environmentVariables": {
         "ASPNETCORE_ENVIRONMENT": "Development",
-        "AiStream__ServiceKey": "PBL4_DEMO_KEY_2026_ABC123"
+        "AiStream__ServiceKey": "CHANGE_ME_SERVICE_KEY"
       },
       "dotnetRunMessages": true,
       "applicationUrl": "http://localhost:5005"
     },
     "https": {
       "commandName": "Project",
+      "launchBrowser": true,
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "AiStream__ServiceKey": "CHANGE_ME_SERVICE_KEY"
       },
       "dotnetRunMessages": true,
       "applicationUrl": "https://localhost:7020;http://localhost:5005"
@@ -21,7 +24,8 @@
       "commandName": "IISExpress",
       "launchBrowser": true,
       "environmentVariables": {
-        "ASPNETCORE_ENVIRONMENT": "Development"
+        "ASPNETCORE_ENVIRONMENT": "Development",
+        "AiStream__ServiceKey": "CHANGE_ME_SERVICE_KEY"
       }
     }
   },

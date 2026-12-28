@@ -1,5 +1,5 @@
 
-const API_BASE = "http://localhost:5005";
+const API_BASE = "";
 
 // =====================================
 // 1. LẤY THÔNG TIN TÀI KHOẢN TỪ URL
@@ -39,7 +39,7 @@ async function checkAdmin() {
         });
 
         if (response.status === 401) {
-            window.top.location.replace("/login.html");
+            window.top.location.replace("/login/Login.html");
             return false;
         }
 
@@ -50,7 +50,7 @@ async function checkAdmin() {
         const data = await response.json();
 
         if (data.role !== "Admin") {
-            window.top.location.replace("/driver.html");
+            window.top.location.replace("/driver/index.html");
             return false;
         }
 
@@ -83,7 +83,8 @@ async function initializePage() {
     // API GET driver
     try {
         const response = await fetch(
-            `${API_BASE}/api/drivers/${encodeURIComponent(driverId)}` // ✅ ĐÃ SỬA: Gọi đúng API GET chi tiết tài xế
+            `${API_BASE}/api/drivers/${encodeURIComponent(driverId)}`,
+            { credentials: "include" }
         );
 
         if (!response.ok) {
@@ -163,6 +164,7 @@ form.addEventListener("submit", async function (event) {
             `${API_BASE}/api/drivers/${encodeURIComponent(driverId)}/password`,
             {
                 method: "PUT",
+                credentials: "include",
                 headers: {
                     "Content-Type": "application/json"
                 },
@@ -175,7 +177,7 @@ form.addEventListener("submit", async function (event) {
         const data = await response.json().catch(() => ({}));
 
         if (response.status === 401) {
-            window.top.location.replace("/login.html");
+            window.top.location.replace("/login/Login.html");
             return;
         }
 

@@ -86,7 +86,7 @@
         const id = String(event.id);
         if (deletedIds.has(id) || renderedRows.has(id)) return;
 
-        if (event.eventType !== "phone_use" && event.eventType !== "drowsy") return;
+        if (event.eventType !== "phone_use" && event.eventType !== "drowsy" && event.eventType !== "distracted") return;
         const code = `#DP-${id.padStart(3, "0")}`;
         const row = rows.insertRow();
         renderedRows.set(id, row);
@@ -96,7 +96,12 @@
         reference.textContent = code;
         reference.title = event.eventId;
         cell(row, reference);
-        const description = event.eventType === "phone_use" ? "Sử dụng điện thoại" : "Buồn ngủ";
+        const descriptions = {
+            phone_use: "Sử dụng điện thoại",
+            drowsy: "Buồn ngủ",
+            distracted: "Mất tập trung"
+        };
+        const description = descriptions[event.eventType] || "Vi phạm AI";
         cell(row, description);
         cell(row, event.vehiclePlate || "—");
 

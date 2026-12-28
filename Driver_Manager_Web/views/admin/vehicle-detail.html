@@ -8,7 +8,7 @@
 
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
   <link rel="stylesheet" href="../../assets/base.css">
-  <link rel="stylesheet" href="../../assets/pages/vehicle-detail.css?v=esp32-only">
+  <link rel="stylesheet" href="../../assets/pages/vehicle-detail.css?v=autocal-1">
 </head>
 
 <body class="vehicle-detail-page">
@@ -141,6 +141,14 @@
 
         <div class="vehicle-detail-iot-card">
           <div class="vehicle-detail-iot-card__head">
+            <button type="button"
+                    id="btn-calibrate"
+                    class="vehicle-detail-iot-card__btn"
+                    hidden
+                    title="Yêu cầu hiệu chuẩn lại góc mặt thẳng">
+              <i class="fa-solid fa-crosshairs" aria-hidden="true"></i>
+              Hiệu chuẩn góc mặt
+            </button>
             <span id="cam-status" class="vehicle-detail-iot-card__status" role="status">
               ĐANG KẾT NỐI
             </span>
@@ -185,6 +193,6 @@
     </footer>
 
   </div>
-  <script src="/assets/js/vehicle-detail.js?v=esp32-only"></script>
+  <script src="/assets/js/vehicle-detail.js?v=autocal-1"></script>
 </body>
 </html>

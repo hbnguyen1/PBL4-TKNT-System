@@ -5,6 +5,7 @@ using Driver_Manager_Web.Models;
 using MySqlConnector;
 
 var builder = WebApplication.CreateBuilder(args);
+Database.Configure(builder.Configuration);
 
 builder.Services.AddControllers();
 builder.Services.AddOpenApi();

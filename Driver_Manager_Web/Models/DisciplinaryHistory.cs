@@ -13,10 +13,10 @@ internal static class DisciplinaryHistory
                    NULL AS license_plate, driver_id
             FROM demeritpoints WHERE driver_id = @driver AND deleted_utc IS NULL
             UNION ALL
-            SELECT id, 'ai', CASE event_type WHEN 'phone_use' THEN 'Sử dụng điện thoại' ELSE 'Buồn ngủ' END,
+            SELECT id, 'ai', CASE event_type WHEN 'phone_use' THEN 'Sử dụng điện thoại' WHEN 'distracted' THEN 'Mất tập trung' ELSE 'Buồn ngủ' END,
                    points_deducted, DATE_ADD(captured_utc, INTERVAL 7 HOUR), vehicle_plate, driver_id
             FROM ai_driving_events
-            WHERE driver_id = @driver AND event_type IN ('phone_use', 'drowsy')
+            WHERE driver_id = @driver AND event_type IN ('phone_use', 'drowsy', 'distracted')
               AND review_status = 'approved' AND deleted_utc IS NULL
         )
         """;

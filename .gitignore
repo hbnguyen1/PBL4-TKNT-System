@@ -1,0 +1,70 @@
+# ================================
+# IDE / Visual Studio / VS Code
+# ================================
+.vs/
+.vscode/
+.idea/
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.rsuser
+*.sln.iml
+
+# ================================
+# .NET / ASP.NET Core
+# ================================
+bin/
+obj/
+artifacts/
+[Tt]est[Rr]esult*/
+*.trx
+*.coverage
+*.coveragexml
+publish/
+
+# ================================
+# Python / AI Monitoring
+# ================================
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+venv_backup/
+venv_backup_old/
+.pytest_cache/
+ai-monitoring/data/
+
+# Large archives & unused weights (>100 MB or backup checkpoints)
+*.zip
+*.sql.bak
+*.dump
+*.db
+*.sqlite
+*.sqlite3
+ai-monitoring/models/drowsiness_model.pth
+ai-monitoring/models/best_phone_finetuned.pt
+ai-monitoring/models/phone_detection/
+
+# ================================
+# Secrets & local overrides
+# ================================
+.env
+.env.*
+!.env.example
+secrets.json
+secrets.*.json
+appsettings.Local.json
+
+# ================================
+# OS / Misc
+# ================================
+*.tmp
+*.temp
+*.cache
+*.log
+logs/
+.DS_Store
+Thumbs.db
+desktop.ini

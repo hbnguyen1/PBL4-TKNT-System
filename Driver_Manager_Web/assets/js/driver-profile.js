@@ -55,7 +55,7 @@ document.addEventListener("DOMContentLoaded", () => {
             img.src = url;
 
             document.getElementById("avatarHint").textContent =
-                "Ảnh mới chỉ được xem trước, chưa lưu vào MySQL.";
+                "Ảnh mới đã được chọn, bấm Lưu thay đổi để cập nhật vào hệ thống.";
         });
 });
 
@@ -145,12 +145,12 @@ async function loadDriverProfile() {
         setValue("address", profile.address);
 
         try {
-            const vehicles = await apiRequest(
+            const vehicleData = await apiRequest(
                 "/api/driver/me/vehicle"
             );
 
-            if (Array.isArray(vehicles) && vehicles.length > 0) {
-                const plates = vehicles
+            if (Array.isArray(vehicleData) && vehicleData.length > 0) {
+                const plates = vehicleData
                     .map(v => v.licensePlate)
                     .filter(Boolean);
 
@@ -158,6 +158,11 @@ async function loadDriverProfile() {
                     "displayVehicle",
                     plates.join(", ") || "Chưa phân công"
                 );
+            } else if (vehicleData && vehicleData.licensePlate) {
+                const label = vehicleData.vehicleName
+                    ? `${vehicleData.licensePlate} (${vehicleData.vehicleName})`
+                    : vehicleData.licensePlate;
+                setText("displayVehicle", label);
             } else {
                 setText("displayVehicle", "Chưa phân công");
             }
@@ -168,6 +173,8 @@ async function loadDriverProfile() {
                 "Không tải được thông tin xe"
             );
         }
+
+        await loadDriverAvatar();
 
     } catch (error) {
         console.error("Lỗi tải hồ sơ:", error);
@@ -224,6 +231,20 @@ async function saveDriverProfile(event) {
             }
         );
 
+        const avatarInput = document.getElementById("avatar");
+        const avatarFile = avatarInput && avatarInput.files ? avatarInput.files[0] : null;
+        if (avatarFile) {
+            const formData = new FormData();
+            formData.append("avatar", avatarFile);
+            await apiRequest("/api/driver/me/avatar", {
+                method: "PUT",
+                body: formData
+            });
+            avatarInput.value = "";
+            document.getElementById("avatarHint").textContent =
+                "Ảnh đại diện đã được lưu.";
+        }
+
         showMessage(
             "formMessage",
             data.message || "Lưu hồ sơ thành công!",
@@ -241,6 +262,27 @@ async function saveDriverProfile(event) {
         showMessage("formMessage", error.message, false);
     } finally {
         button.disabled = false;
+    }
+}
+
+// ====================================
+// 2A. TẢI ẢNH ĐẠI DIỆN
+// ====================================
+async function loadDriverAvatar() {
+    const img = document.getElementById("avatarUploadPreview");
+    if (!img) return;
+    try {
+        const response = await fetch("/api/driver/me/avatar", {
+            credentials: "same-origin",
+            cache: "no-store"
+        });
+        if (!response.ok) return;
+        const blob = await response.blob();
+        const url = URL.createObjectURL(blob);
+        img.onload = () => URL.revokeObjectURL(url);
+        img.src = url;
+    } catch (error) {
+        console.warn("Không tải được ảnh đại diện:", error);
     }
 }
 

@@ -6,6 +6,7 @@ using Driver_Manager_Web.Models;
 namespace Driver_Manager_Web.Controllers
 {
     [ApiController]
+    [Authorize(Roles = "Admin")]
     [Route("api/[controller]")]
     public class OverviewController : ControllerBase
     {
@@ -57,7 +58,7 @@ namespace Driver_Manager_Web.Controllers
                 // Count the same pending cases shown on the admin review page.
                 const string sqlDemerits = """
                     SELECT COUNT(*) FROM ai_driving_events
-                    WHERE event_type IN ('phone_use', 'drowsy') AND review_status = 'pending' AND deleted_utc IS NULL
+                    WHERE event_type IN ('phone_use', 'drowsy', 'distracted') AND review_status = 'pending' AND deleted_utc IS NULL
                     """;
                 await using var cmdDemerits = new MySqlCommand(sqlDemerits, conn);
                 var pendingDemerits = Convert.ToInt32(await cmdDemerits.ExecuteScalarAsync());
@@ -111,7 +112,7 @@ namespace Driver_Manager_Web.Controllers
                 const string sqlAi = """
                     SELECT e.driver_id, e.event_type, COUNT(*), COALESCE(SUM(e.points_deducted), 0)
                     FROM ai_driving_events e
-                    WHERE e.event_type IN ('phone_use', 'drowsy') AND e.review_status = 'approved'
+                    WHERE e.event_type IN ('phone_use', 'drowsy', 'distracted') AND e.review_status = 'approved'
                       AND e.deleted_utc IS NULL
                       AND e.captured_utc >= DATE_SUB(@from, INTERVAL 7 HOUR)
                       AND e.captured_utc < DATE_SUB(@to, INTERVAL 7 HOUR)
@@ -125,7 +126,12 @@ namespace Driver_Manager_Web.Controllers
                     while (await reader.ReadAsync(ct))
                     {
                         var type = reader.GetString(1);
-                        var name = type == "phone_use" ? "Sử dụng điện thoại" : "Buồn ngủ";
+                        var name = type switch
+                        {
+                            "phone_use" => "Sử dụng điện thoại",
+                            "distracted" => "Mất tập trung",
+                            _ => "Buồn ngủ"
+                        };
                         var points = Convert.ToInt32(reader.GetValue(3));
                         if (points <= 0) continue;
                         rows.Add(new(reader.GetString(0), name, "ai",

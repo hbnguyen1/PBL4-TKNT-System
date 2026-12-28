@@ -1,9 +1,11 @@
 using Driver_Manager_Web.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using MySqlConnector;
 
 namespace Driver_Manager_Web.Controllers
 {
+    [Authorize(Roles = "Admin")]
     [Route("[controller]")]
     public class FinanceController : Controller
     {
@@ -13,7 +15,7 @@ namespace Driver_Manager_Web.Controllers
         [HttpGet("")]
         public IActionResult Index()
         {
-            return View();
+            return Redirect("/admin/finance.html");
         }
 
         // GET: /Finance/Report?type=month&year=2026&period=9
