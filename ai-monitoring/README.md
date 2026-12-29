@@ -203,6 +203,7 @@ $env:PBL4_AUDIO_KEY = Read-Host 'Nhập khóa AUDIO_API_TOKEN của firmware'
 | Hai mắt nhắm đủ 1,5 giây | `drowsy` | LED đỏ nháy và phát `/mp3/0001.mp3` |
 | Quay đầu đủ 5 giây sau khi xác nhận hướng | `inattentive_gaze` | Chỉ phát `/mp3/0003.mp3` |
 | Ngáp đã xác nhận từ 2,5 giây | `yawn` | Chỉ nháy LED đỏ |
+| Ngáp đủ 3 đợt trong 5 phút (`TAKE A BREAK`) | `take_a_break` | LED đỏ nháy và phát `/mp3/0004.mp3` |
 
 Lệnh cảnh báo đi qua cổng 80 và dùng hàng đợi riêng. Dòng `accepted by ESP32`
 xác nhận firmware đã nhận lệnh vào hàng đợi. LED tự về trạng thái chờ sau

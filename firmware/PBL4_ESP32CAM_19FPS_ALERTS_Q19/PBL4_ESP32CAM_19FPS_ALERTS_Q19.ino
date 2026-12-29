@@ -79,14 +79,15 @@ enum AlertCode : uint8_t {
     ALERT_DROWSY = 1,
     ALERT_PHONE = 2,
     ALERT_DISTRACTED = 3,
-    ALERT_YAWN = 4
+    ALERT_YAWN = 4,
+    ALERT_TAKE_A_BREAK = 5
 };
 
 // SD index follows the card's file order. Audition 1-5 and adjust this table
 // if the phrases were copied in a different order. 0 means LED-only.
-// Order: normal, drowsy, phone, distraction, yawn.
-static constexpr uint8_t SD_INDEX_BY_ALERT[ALERT_YAWN + 1] = {0, 1, 2, 4, 0};
-static constexpr uint8_t MP3_TRACK_BY_ALERT[ALERT_YAWN + 1] = {0, 1, 2, 3, 0};
+// Order: normal, drowsy, phone, distraction, yawn, take_a_break.
+static constexpr uint8_t SD_INDEX_BY_ALERT[ALERT_TAKE_A_BREAK + 1] = {0, 1, 2, 4, 0, 5};
+static constexpr uint8_t MP3_TRACK_BY_ALERT[ALERT_TAKE_A_BREAK + 1] = {0, 1, 2, 3, 0, 4};
 
 struct AlertCommand { uint8_t code; };
 struct AlertState {
@@ -99,8 +100,8 @@ static HardwareSerial dfplayerSerial(1); // UART1, TX-only; Serial stays on USB
 static uint32_t dfplayerStartedAt = 0;
 static AlertState activeAlert = {ALERT_NORMAL, 0};
 static portMUX_TYPE alertStateMux = portMUX_INITIALIZER_UNLOCKED;
-static uint32_t lastAudioAt[ALERT_YAWN + 1] = {0};
-static bool hasPlayed[ALERT_YAWN + 1] = {false};
+static uint32_t lastAudioAt[ALERT_TAKE_A_BREAK + 1] = {0};
+static bool hasPlayed[ALERT_TAKE_A_BREAK + 1] = {false};
 // Output timers belong to loop() and run independently of the last HTTP alert.
 static bool ledWarningActive = false;
 static bool audioWarningActive = false;
@@ -125,7 +126,8 @@ static uint8_t audioTrackFor(uint8_t code) {
 }
 
 static bool alertUsesLed(uint8_t code) {
-    return code == ALERT_DROWSY || code == ALERT_PHONE || code == ALERT_YAWN;
+    return code == ALERT_DROWSY || code == ALERT_PHONE ||
+           code == ALERT_YAWN || code == ALERT_TAKE_A_BREAK;
 }
 
 static const char* alertName(uint8_t code) {
@@ -135,6 +137,7 @@ static const char* alertName(uint8_t code) {
         case ALERT_PHONE: return "phone";
         case ALERT_DISTRACTED: return "inattentive_gaze";
         case ALERT_YAWN: return "yawn";
+        case ALERT_TAKE_A_BREAK: return "take_a_break";
         default: return "unknown";
     }
 }
@@ -148,6 +151,7 @@ static int alertFromName(const char* name) {
     if (strcmp(name, "inattentive_gaze") == 0 || strcmp(name, "distracted") == 0)
         return ALERT_DISTRACTED;
     if (strcmp(name, "yawn") == 0) return ALERT_YAWN;
+    if (strcmp(name, "take_a_break") == 0) return ALERT_TAKE_A_BREAK;
     return -1;
 }
 
@@ -209,7 +213,7 @@ static void configureAudio() {
 
 // Called ONLY in loop(), never inside HTTP/video handler.
 static void applyAlertCommand(uint8_t code) {
-    if (code > ALERT_YAWN) return;
+    if (code > ALERT_TAKE_A_BREAK) return;
     const uint32_t now = millis();
     const AlertState previous = readAlertState();
     if (code == ALERT_NORMAL) {
@@ -339,7 +343,7 @@ static esp_err_t status_handler(httpd_req_t* req) {
              "\"remaining_ms\":%lu,\"rssi_dbm\":%ld,\"reset_reason\":\"%s\","
              "\"audio_feedback\":false,\"audio_mode\":\"%s\","
              "\"alert_outputs\":{\"phone\":\"led_audio\",\"drowsy\":\"led_audio\","
-             "\"inattentive_gaze\":\"audio\",\"yawn\":\"led\"}}",
+             "\"inattentive_gaze\":\"audio\",\"yawn\":\"led\",\"take_a_break\":\"led_audio\"}}",
              alertName(state.code), static_cast<unsigned>(audioTrackFor(state.code)),
              static_cast<unsigned long>(remaining), static_cast<long>(WiFi.RSSI()),
              resetReasonText(esp_reset_reason()),

@@ -8,7 +8,7 @@ from . import config as cfg
 from .driver_state import classify_driver
 from .eyes import EyeMonitor
 from .head_pose import HeadPoseMonitor
-from .mouth import MouthMonitor
+from .mouth import MouthMonitor, calculate_mar, extract_open_mouth_confidence
 from .profile_turn import FaceProfileTracker
 from .results import FrameResult
 
@@ -20,6 +20,7 @@ class FacePipeline:
         self.head = HeadPoseMonitor()
         self.profile = FaceProfileTracker()
         self.mouth = MouthMonitor()
+        self._pending_predictions = None
         self.auto_calibration_enabled = True
         self.unmonitored_since = None
         self.last_unmonitored_sample_at = None
@@ -43,7 +44,12 @@ class FacePipeline:
         self.profile.reset()
         self.eyes.reset()
         self.mouth.reset()
+        self._pending_predictions = None
         self._reset_distraction_tracker()
+
+    def set_scene_predictions(self, predictions):
+        """Attach raw detector output from predict_scene for the next process() call."""
+        self._pending_predictions = predictions
 
     def calibrate(self):
         if self.head.calibrate():
@@ -63,7 +69,10 @@ class FacePipeline:
         print('[CALIBRATION] Re-armed: look straight ahead to auto-calibrate.')
         return False
 
-    def process(self, frame, now, yawn_prediction):
+    def process(self, frame, now, yawn_prediction, *, predictions=None):
+        if predictions is None:
+            predictions = self._pending_predictions
+        self._pending_predictions = None
         raw_frame = frame.copy()
         height, width = frame.shape[:2]
         if width > self.process_width:
@@ -95,10 +104,30 @@ class FacePipeline:
                 and result.relative_yaw is not None
                 and abs(result.relative_yaw) <= cfg.EYE_MAX_RELATIVE_YAW):
             self.profile.calibrate()
+        inference = getattr(self.eyes, "inference", None)
+        class_names = getattr(inference, "names", None)
+        open_mouth_conf = extract_open_mouth_confidence(predictions, class_names)
         if result.face_detected:
-            # Pose gates eyes; both classifiers use the same trained model.
+            # Pose gates eyes; both classifiers, open_mouth box, and MAR support face checks.
             self.eyes.update(raw_frame, landmarks, self.head, result, now, display_frame=frame)
-            self.mouth.update(yawn_prediction, result, now)
+            mar = calculate_mar(raw_frame, landmarks)
+            self.mouth.update(
+                yawn_prediction,
+                result,
+                now,
+                open_mouth_conf=open_mouth_conf,
+                mar=mar,
+            )
+        elif open_mouth_conf >= cfg.YAWN_OPEN_MOUTH_CONFIDENCE:
+            self.eyes.mark_missing()
+            result.eyes_status = "UNAVAILABLE"
+            self.mouth.update(
+                yawn_prediction,
+                result,
+                now,
+                open_mouth_conf=open_mouth_conf,
+                mar=None,
+            )
         else:
             self.eyes.mark_missing()
             self.mouth.mark_missing()

@@ -842,10 +842,12 @@ class RefactorTests(unittest.TestCase):
             def __init__(self, process):
                 self.process = process
                 self.latest = self.output = None
+                self.completed = 0
 
             def submit(self, item):
                 self.output = self.latest
                 self.latest = self.process(item)
+                self.completed += 1
 
             def snapshot(self):
                 return self.output
@@ -1002,6 +1004,90 @@ class RefactorTests(unittest.TestCase):
                         ((0, 452), (640, 480)), "STATE: ACTIVE",
                     ])
 
+    def test_realtime_dispatches_take_a_break_once_without_windows_alarm(self):
+        from pbl4 import driving_events, realtime, streaming
+
+        class StubFrame:
+            shape = (480, 640, 3)
+
+            def copy(self):
+                return StubFrame()
+
+        class ImmediateWorker:
+            def __init__(self, process):
+                self.process = process
+                self.latest = self.output = None
+                self.completed = 0
+
+            def submit(self, item):
+                self.output = self.latest
+                self.latest = self.process(item)
+                self.completed += 1
+
+            def snapshot(self):
+                return self.output
+
+            def close(self):
+                pass
+
+        times = [1.0, 1.25, 6.5, 405.0, 405.25]
+        break_windows = [6.0, 6.0, 6.0, 410.0, 410.0]
+        camera, pipeline, qr = MagicMock(), MagicMock(), MagicMock()
+        camera.cap.stats.return_value = None
+        sender = MagicMock()
+        sender.submit.return_value = True
+        qr.driver_id = qr.session_id = qr.vehicle_plate = None
+        qr.driver_qr_visible = qr.qr_scanning_visible = False
+        clock = types.SimpleNamespace(now=0.0, monotonic=lambda: clock.now, perf_counter=lambda: 0.0)
+
+        def read():
+            clock.now = times[next(idx_iter)]
+            return camera_module.CameraFrame(StubFrame())
+
+        def process(frame, now, yawn):
+            pos = times.index(now)
+            result = FrameResult(face_detected=True, break_reminder_until=break_windows[pos])
+            return result, "TAKE A BREAK" if now < break_windows[pos] else "ACTIVE", 0.0
+
+        camera.read.side_effect = read
+        pipeline.process.side_effect = process
+
+        for audio_key in ("", "test-audio-key"):
+            with self.subTest(hardware_enabled=bool(audio_key)):
+                idx_iter = iter(range(len(times)))
+                sender.reset_mock()
+                env = {"PBL4_SERVICE_TOKEN": "", "PBL4_AUDIO_KEY": audio_key}
+                with contextlib.ExitStack() as stack:
+                    stack.enter_context(patch.object(cfg, "WEB_STREAM_ENABLED", False))
+                    stack.enter_context(patch.dict(realtime.os.environ, env))
+                    stack.enter_context(patch.object(realtime, "Esp32AlertSender", return_value=sender))
+                    stack.enter_context(patch.object(realtime, "CameraManager", return_value=camera))
+                    stack.enter_context(patch.object(realtime, "FacePipeline", return_value=pipeline))
+                    stack.enter_context(patch.object(realtime, "UnifiedInference", return_value=self.engine))
+                    stack.enter_context(patch.object(realtime, "load_optional_phone_detector", return_value=None))
+                    stack.enter_context(patch.object(realtime, "QRIdentity", return_value=qr))
+                    stack.enter_context(patch.object(realtime, "LatestWorker", ImmediateWorker))
+                    stack.enter_context(patch.object(realtime, "time", clock))
+                    drowsy_alarm = stack.enter_context(patch.object(realtime, "play_drowsy_alarm"))
+                    head_alarm = stack.enter_context(patch.object(realtime, "play_head_turn_alarm"))
+                    stack.enter_context(patch.object(streaming, "StreamHub"))
+                    stack.enter_context(patch.object(streaming, "StreamServer"))
+                    stack.enter_context(patch.object(driving_events, "DrivingEventRecorder"))
+                    stack.enter_context(patch.object(realtime.cv2, "imshow"))
+                    stack.enter_context(patch.object(realtime.cv2, "putText"))
+                    stack.enter_context(patch.object(realtime.cv2, "waitKey",
+                                                     side_effect=[0] * (len(times) - 1) + [ord("q")]))
+                    self.assertEqual(realtime.run_realtime(), 0)
+                drowsy_alarm.assert_not_called()
+                head_alarm.assert_not_called()
+                if audio_key:
+                    self.assertEqual([c.args for c in sender.submit.call_args_list], [
+                        ("take_a_break", 1.0),
+                        ("take_a_break", 405.0),
+                    ])
+                else:
+                    sender.submit.assert_not_called()
+
     def test_unmonitored_anticheat_closes_deadzone_and_resets_only_on_real_recovery(self):
         with patch.object(pipeline_module, "EyeMonitor") as eye_factory:
             pipeline = pipeline_module.FacePipeline(640, self.engine)
@@ -1092,11 +1178,69 @@ class RefactorTests(unittest.TestCase):
         mouth.update(("yawn", 0.9), continued, 3.55)
         self.assertFalse(continued.yawn_confirmed)
         mouth.update(("yawn", 0.3), FrameResult(), 3.6)
+        self.assertIsNotNone(mouth.mouth_open_since)
+        mouth.update(("yawn", 0.3), FrameResult(), 4.1)
         self.assertIsNone(mouth.mouth_open_since)
-        mouth.update(("no_yawn", 0.9), FrameResult(), 3.7)
+        mouth.update(("no_yawn", 0.9), FrameResult(), 4.2)
         self.assertIsNone(mouth.mouth_open_since)
         mouth.reset()
         self.assertEqual(mouth.recent_yawn_until, 0.0)
+
+    def test_yawn_fusion_accepts_open_mouth_and_mar_with_brief_miss_grace(self):
+        mouth = mouth_module.MouthMonitor()
+        result = FrameResult(face_detected=True)
+        mouth.update(("no_yawn", 0.99), result, 1.0, open_mouth_conf=0.65, mar=0.35)
+        mouth.update(("no_yawn", 0.99), result, 2.0, open_mouth_conf=0.62, mar=0.35)
+        # Brief 0.3s dip (<= YAWN_MISS_GRACE_SECONDS) keeps the streak alive.
+        mouth.update(("no_yawn", 0.99), result, 2.3, open_mouth_conf=0.0, mar=0.20)
+        self.assertAlmostEqual(result.mouth_duration, 1.0)
+        self.assertFalse(result.yawn_confirmed)
+        mouth.update(("no_yawn", 0.99), result, 3.0, open_mouth_conf=0.70, mar=0.35)
+        self.assertAlmostEqual(result.mouth_duration, 2.0)
+        mouth.update(("no_yawn", 0.99), result, 3.5, open_mouth_conf=0.72, mar=0.35)
+        self.assertAlmostEqual(result.mouth_duration, 2.5)
+        self.assertTrue(result.yawn_confirmed)
+        # Closing the mouth for >= YAWN_REARM_SECONDS registers one completed yawn.
+        mouth.update(("no_yawn", 0.99), FrameResult(face_detected=True), 3.6, open_mouth_conf=0.0, mar=0.10)
+        mouth.update(("no_yawn", 0.99), FrameResult(face_detected=True), 4.1, open_mouth_conf=0.0, mar=0.10)
+        self.assertEqual(len(mouth.completed_yawns), 1)
+
+        # Wide MAR (>= YAWN_MAR_THRESHOLD) confirms yawn even without open_mouth box or yawn head.
+        mouth.reset()
+        for now in (10.0, 10.9, 11.8, 12.5):
+            mar_result = FrameResult(face_detected=True)
+            mouth.update(("no_yawn", 0.99), mar_result, now, open_mouth_conf=0.0, mar=0.55)
+        self.assertTrue(mar_result.yawn_confirmed)
+        self.assertAlmostEqual(mar_result.mouth_duration, 2.5)
+
+    def test_calculate_mar_and_open_mouth_extraction_guards(self):
+        frame = types.SimpleNamespace(shape=(320, 240, 3))
+        landmarks = [types.SimpleNamespace(x=0.5, y=0.5)] * 320
+        landmarks[mouth_module.MOUTH_LEFT_INNER] = types.SimpleNamespace(x=0.30, y=0.50)
+        landmarks[mouth_module.MOUTH_RIGHT_INNER] = types.SimpleNamespace(x=0.70, y=0.50)
+        for top, bottom in (
+            (mouth_module.MOUTH_TOP, mouth_module.MOUTH_BOTTOM),
+            (mouth_module.MOUTH_TOP_LEFT, mouth_module.MOUTH_BOTTOM_LEFT),
+            (mouth_module.MOUTH_TOP_RIGHT, mouth_module.MOUTH_BOTTOM_RIGHT),
+        ):
+            landmarks[top] = types.SimpleNamespace(x=0.50, y=0.40)
+            landmarks[bottom] = types.SimpleNamespace(x=0.50, y=0.60)
+        expected = (0.20 * 320) / (0.40 * 240)
+        self.assertAlmostEqual(mouth_module.calculate_mar(frame, landmarks), expected)
+        self.assertIsNone(mouth_module.calculate_mar(frame, landmarks[:100]))
+        self.assertEqual(mouth_module.extract_open_mouth_confidence(None, {5: "open_mouth"}), 0.0)
+        self.assertEqual(mouth_module.extract_open_mouth_confidence(MagicMock(), {0: "phone"}), 0.0)
+
+        display = importlib.import_module("pbl4.display")
+        hold_result = FrameResult(eyes_closed=False, mouth_duration=1.2)
+        with patch.object(display, "draw_label") as label:
+            display.draw_preview(FakeFrame(), 20.0, hold_result, state="ACTIVE")
+            self.assertEqual(label.call_args_list[-1].args[1], "STATE: ACTIVE | Yawn 1.2s")
+        break_result = FrameResult(eyes_closed=False)
+        with patch.object(display.cv2, "rectangle"), patch.object(display, "draw_label") as label:
+            display.draw_web_frame(FakeFrame(), break_result, driver_state="TAKE A BREAK")
+            self.assertEqual(label.call_args.args[1], "STATE: TAKE A BREAK")
+            self.assertEqual(label.call_args.args[3], (0, 165, 255))
 
     def test_three_completed_yawns_show_one_break_reminder_and_reset_by_session(self):
         mouth = mouth_module.MouthMonitor()
@@ -1133,6 +1277,7 @@ class RefactorTests(unittest.TestCase):
         self.assertEqual(len(mouth.completed_yawns), 3)
         self.assertIn("TAKE A BREAK", state_module.classify_driver(third, head, mouth, start + 3.25))
         reminder_until = mouth.break_reminder_until
+        self.assertEqual(third.break_reminder_until, reminder_until)
         reach_threshold(35.0)
         finish(35.0)
         self.assertEqual(mouth.break_reminder_until, reminder_until)

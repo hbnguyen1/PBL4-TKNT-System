@@ -22,7 +22,7 @@ class Esp32AlertTests(unittest.TestCase):
         ])
 
     def test_turn_and_yawn_require_the_matching_firmware_outputs(self):
-        for event, output in (("inattentive_gaze", "audio"), ("yawn", "led")):
+        for event, output in (("inattentive_gaze", "audio"), ("yawn", "led"), ("take_a_break", "led_audio")):
             with self.subTest(event=event), patch.object(self.sender, "_request") as request:
                 request.return_value = (200, b'{"device":"ESP32-CAM"}')
                 self.sender._deliver(event, self.deadline, 0)
@@ -48,14 +48,16 @@ class Esp32AlertTests(unittest.TestCase):
         request.assert_called_once_with("GET", "/status")
 
     def test_selective_outputs_cache_avoids_repeated_status_requests(self):
-        body = b'{"alert_outputs":{"inattentive_gaze":"audio","yawn":"led"}}'
+        body = b'{"alert_outputs":{"inattentive_gaze":"audio","yawn":"led","take_a_break":"led_audio"}}'
         with patch.object(self.sender, "_request", side_effect=[
-            (200, body), (202, b""), (202, b""),
+            (200, body), (202, b""), (202, b""), (202, b""),
         ]) as request:
             self.sender._deliver("yawn", self.deadline, 0)
             self.sender._deliver("inattentive_gaze", self.deadline, 0)
+            self.sender._deliver("take_a_break", self.deadline, 0)
         self.assertEqual(request.call_args_list, [
             call("GET", "/status"),
             call("POST", "/alert?type=yawn", authenticate=True),
             call("POST", "/alert?type=inattentive_gaze", authenticate=True),
+            call("POST", "/alert?type=take_a_break", authenticate=True),
         ])

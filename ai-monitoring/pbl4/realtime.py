@@ -111,6 +111,7 @@ def run_realtime():
         distracted_alert_sent = False
         distracted_event_saved = False
         last_alerted_turn = None
+        last_alerted_break_until = 0.0
         last_phone_debug = None
         last_phone_debug_at = 0.0
 
@@ -137,7 +138,7 @@ def run_realtime():
             nonlocal phone, worker_generation, next_scan, tracked_session
             nonlocal phone_event_saved, phone_alert_sent, drowsy_event_saved, drowsy_alarm_played
             nonlocal distracted_alert_sent, distracted_event_saved, last_alerted_turn
-            nonlocal last_phone_debug, last_phone_debug_at
+            nonlocal last_alerted_break_until, last_phone_debug, last_phone_debug_at
             raw_frame, captured_at, source_generation, captured_utc = item
             # The same raw frame is used for evidence and aligned local overlays.
             frame = raw_frame.copy()
@@ -147,6 +148,7 @@ def run_realtime():
                 distracted_alert_sent = False
                 distracted_event_saved = False
                 last_alerted_turn = None
+                last_alerted_break_until = 0.0
                 qr.clear()
                 worker_generation = source_generation
                 next_scan = 0.0
@@ -157,6 +159,7 @@ def run_realtime():
                 distracted_alert_sent = False
                 distracted_event_saved = False
                 last_alerted_turn = None
+                last_alerted_break_until = 0.0
                 reset_identity.clear()
                 next_scan = time.monotonic() + cfg.QR_SCAN_INTERVAL_SECONDS
             if time.monotonic() >= next_scan:
@@ -172,6 +175,7 @@ def run_realtime():
                 distracted_alert_sent = False
                 distracted_event_saved = False
                 last_alerted_turn = None
+                last_alerted_break_until = 0.0
                 if alerts is not None:
                     alerts.discard_pending()
                 if phone is not None:
@@ -213,6 +217,7 @@ def run_realtime():
                 or (phone is not None and phone.waiting_for_qr_phone)
             )
             pipeline.auto_calibration_enabled = not qr_cal_blocked
+            pipeline.set_scene_predictions(predictions)
             result, state, _ = pipeline.process(frame, captured_at, yawn)
             result.phone_qr_pending = phone is not None and phone.waiting_for_qr_phone
             if phone is not None:
@@ -262,6 +267,13 @@ def run_realtime():
                 if source_generation == generation and not reset_identity.is_set():
                     if alerts is not None and result.yawn_confirmed and result_age <= cfg.YAWN_MAX_SAMPLE_GAP_SECONDS:
                         alerts.submit("yawn", captured_at)
+                    break_until = getattr(result, "break_reminder_until", 0.0)
+                    if (alerts is not None and isinstance(break_until, (int, float))
+                            and captured_at < break_until and break_until != last_alerted_break_until
+                            and result_age <= cfg.YAWN_MAX_SAMPLE_GAP_SECONDS):
+                        if alerts.submit("take_a_break", captured_at):
+                            last_alerted_break_until = break_until
+                            print("[ALERT] Take a break: 3 yawns in 5 minutes.", flush=True)
                     if distracted_due and not distracted_alert_sent:
                         if alerts is None:
                             play_head_turn_alarm()

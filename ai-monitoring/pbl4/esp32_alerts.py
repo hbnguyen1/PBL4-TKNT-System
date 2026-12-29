@@ -6,8 +6,12 @@ import threading
 from time import monotonic
 
 
-ALERT_TYPES = frozenset(("phone", "drowsy", "inattentive_gaze", "yawn"))
-SELECTIVE_OUTPUTS = {"inattentive_gaze": "audio", "yawn": "led"}
+ALERT_TYPES = frozenset(("phone", "drowsy", "inattentive_gaze", "yawn", "take_a_break"))
+SELECTIVE_OUTPUTS = {
+    "inattentive_gaze": "audio",
+    "yawn": "led",
+    "take_a_break": "led_audio",
+}
 PENDING_LIMIT = 8
 ALERT_TTL_SECONDS = 4.5
 REQUEST_TIMEOUT_SECONDS = 2.5

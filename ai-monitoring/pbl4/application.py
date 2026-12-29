@@ -77,6 +77,7 @@ def run_synchronous():
                     print(f"Phone detection runtime error; disabling phone module: {exc}")
                     phone = None
 
+            pipeline.set_scene_predictions(predictions)
             result, state, _ = pipeline.process(frame.copy(), now, yawn_prediction)
             elapsed = time.perf_counter() - started
             if elapsed > 0:

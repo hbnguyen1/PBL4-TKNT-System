@@ -237,6 +237,7 @@ class SystemEndToEndTests(unittest.TestCase):
                             "drowsy": "led_audio",
                             "inattentive_gaze": "audio",
                             "yawn": "led",
+                            "take_a_break": "led_audio",
                         },
                     }).encode("utf-8")
                     self.send_response(200)
@@ -293,7 +294,7 @@ class SystemEndToEndTests(unittest.TestCase):
                     event_name = self.path.split("type=", 1)[1].split("&", 1)[0]
                     with state["lock"]:
                         state["alerts"].append(event_name)
-                        if {"drowsy", "yawn", "inattentive_gaze", "phone"} <= set(state["alerts"]):
+                        if {"drowsy", "yawn", "take_a_break", "inattentive_gaze", "phone"} <= set(state["alerts"]):
                             state["all_alerts_event"].set()
                     body = b'{"accepted":true}'
                     self.send_response(202)
@@ -404,6 +405,7 @@ class SystemEndToEndTests(unittest.TestCase):
             self.assertIn('\\"drowsy\\":\\"led_audio\\"', ino_text)
             self.assertIn('\\"inattentive_gaze\\":\\"audio\\"', ino_text)
             self.assertIn('\\"yawn\\":\\"led\\"', ino_text)
+            self.assertIn('\\"take_a_break\\":\\"led_audio\\"', ino_text)
 
         esp_srv, state = self._start_esp32_mock()
 
@@ -422,14 +424,14 @@ class SystemEndToEndTests(unittest.TestCase):
         self.assertGreaterEqual(state["stream_connections"], 2)
         self.assertGreaterEqual(frames_read, 3)
 
-        # Verify authenticated alert dispatch for all 4 ESP32 alert types.
+        # Verify authenticated alert dispatch for all 5 ESP32 alert types.
         sender = self.esp32_alerts.Esp32AlertSender("127.0.0.1", AUDIO_KEY, port=esp_srv.port)
         self.addCleanup(sender.close)
         now = time.monotonic()
-        for kind in ("drowsy", "yawn", "inattentive_gaze", "phone"):
+        for kind in ("drowsy", "yawn", "take_a_break", "inattentive_gaze", "phone"):
             self.assertTrue(sender.submit(kind, now))
         self.assertTrue(state["all_alerts_event"].wait(timeout=4.0))
-        self.assertEqual(set(state["alerts"]), {"drowsy", "yawn", "inattentive_gaze", "phone"})
+        self.assertEqual(set(state["alerts"]), {"drowsy", "yawn", "take_a_break", "inattentive_gaze", "phone"})
 
         bad_sender = self.esp32_alerts.Esp32AlertSender("127.0.0.1", "WRONG_KEY", port=esp_srv.port)
         self.addCleanup(bad_sender.close)
@@ -650,6 +652,7 @@ class SystemEndToEndTests(unittest.TestCase):
             self.assertEqual(yawn_alerts_sent, 3)
             self.assertGreater(pipeline.mouth.break_reminder_until, clock())
             self.assertIn("TAKE A BREAK", state)
+            self.assertTrue(alerts.submit("take_a_break", time.monotonic()))
 
             # 4) Scenario: Mat tap trung (22-28 deg cheat deadzone >= 5s AND >= 28 deg head turn)
             mesh_state["landmarks"] = self._project_landmarks(yaw=24.0, open_eyes=True)
@@ -733,7 +736,7 @@ class SystemEndToEndTests(unittest.TestCase):
                 time.sleep(0.05)
 
             self.assertEqual(delivered_types, {"drowsy", "distracted", "phone_use"})
-            self.assertEqual(set(esp_state["alerts"]), {"drowsy", "yawn", "inattentive_gaze", "phone"})
+            self.assertEqual(set(esp_state["alerts"]), {"drowsy", "yawn", "take_a_break", "inattentive_gaze", "phone"})
 
     def test_real_best2_checkpoint_unified_inference_smoke(self):
         model_path = self.cfg.MODEL_PATH
@@ -756,6 +759,12 @@ class SystemEndToEndTests(unittest.TestCase):
         self.assertIn(yawn_pred[0], ("no_yawn", "yawn"))
         self.assertTrue(0.0 <= yawn_pred[1] <= 1.0)
         self.assertEqual(len(geometry), 3)
+        mouth_mod = sys.modules["pbl4.mouth"]
+        om_conf = mouth_mod.extract_open_mouth_confidence(preds, engine.names)
+        self.assertTrue(0.0 <= om_conf <= 1.0)
+        fake_det = self.torch.zeros((1, 11, 20), dtype=self.torch.float32)
+        fake_det[0, 9, 1] = 0.78  # class 5 == open_mouth
+        self.assertAlmostEqual(mouth_mod.extract_open_mouth_confidence(fake_det, engine.names), 0.78, places=4)
 
         eye_crops = []
         for folder in (EYE_SAMPLE_OPEN, EYE_SAMPLE_CLOSED):

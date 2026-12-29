@@ -1,6 +1,8 @@
 """OpenCV labels and the monitoring dashboard."""
 import cv2
 
+from . import config as cfg
+
 def draw_label(frame, text, position, color=(255, 255, 255), scale=0.58, thickness=2):
     cv2.putText(frame, text, position, cv2.FONT_HERSHEY_SIMPLEX, scale, color, thickness, cv2.LINE_AA)
 
@@ -35,7 +37,7 @@ def _web_state_badge(result, driver_state):
         return state, (0, 0, 255)
     if "DISTRACTED" in state:
         return state, (0, 120, 255)
-    if "YAWN" in state:
+    if "YAWN" in state or "TAKE A BREAK" in state:
         return state, (0, 165, 255)
     if state == "ACTIVE":
         return state, (0, 255, 0)
@@ -76,6 +78,12 @@ def draw_preview(frame, fps, result=None, *, state="UNKNOWN"):
     color = (0, 255, 255)
     if result is not None and result.head_status == "CALIBRATE - LOOK STRAIGHT":
         text += " | CAL WAIT"
+    if (
+        result is not None
+        and 0.0 < result.mouth_duration < cfg.YAWN_MIN_DURATION
+        and "YAWN" not in state
+    ):
+        text += f" | Yawn {result.mouth_duration:.1f}s"
     if result is not None and result.phone_status:
         text += f" | {result.phone_status}"
         if result.phone_status == "PHONE USE":

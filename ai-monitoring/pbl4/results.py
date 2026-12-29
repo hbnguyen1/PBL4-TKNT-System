@@ -8,6 +8,8 @@ class FrameResult:
     right_result: tuple[str, float] | None = None
     yawn_label: str = 'no_yawn'
     yawn_confidence: float = 0.0
+    yawn_open_mouth_confidence: float = 0.0
+    mouth_mar: float | None = None
     head_yaw: float | None = None
     head_pitch: float | None = None
     head_roll: float | None = None
@@ -27,6 +29,7 @@ class FrameResult:
     image_points: object = None
     yawn_active: bool = False
     yawn_confirmed: bool = False
+    break_reminder_until: float = 0.0
     phone_qr_pending: bool = False
     left_eye_box: tuple[int, int, int, int] | None = None
     right_eye_box: tuple[int, int, int, int] | None = None
